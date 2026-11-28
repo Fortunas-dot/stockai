@@ -7,6 +7,7 @@ A sustainable stock portfolio run by an AI team, built 28 Nov 2026. Python stand
 python -m stockai simulate --days 400   # offline replay on synthetic data, own folder data-sim/ (about 1 minute)
 python -m stockai serve --demo          # dashboard with synthetic prices/news, folder data-demo/  -> http://127.0.0.1:8790
 python -m stockai serve                 # real prices (Yahoo) + real news (RSS), paper account in data/
+python -m stockai backtest --years 4    # real prices: learning vs frozen weights vs buy-and-hold
 python -m stockai cycle | review | status
 ```
 
@@ -30,6 +31,14 @@ python -m stockai cycle | review | status
 ## Keys (optional)
 - `ANTHROPIC_API_KEY`: Claude reads headlines (one call per cycle) + weekly reflection. Model in `config.py`.
 - `ALPACA_KEY_ID`, `ALPACA_SECRET_KEY`, `ALPACA_BASE_URL` (default paper). Set `broker = "alpaca"` in config.
+
+## Railway (dashboard on a web address)
+`railway.json` starts `python -m stockai serve`; it listens on Railway's `PORT`. In the Railway service:
+1. **Variables:** `STOCKAI_PASSWORD` (required: without it the server refuses to start on a public address).
+   Optional: `ANTHROPIC_API_KEY`, Alpaca keys.
+2. **Volume** mounted at `/data`: the portfolio, brain and journal live there. Without it every deploy starts empty
+   (the dashboard shows a red bar).
+3. **Networking:** Generate Domain. Sign in with the password (cookie 30 days; a new password signs everyone out).
 
 ## Going live (owner only, later)
 1. Months of paper results that beat the benchmark after costs.
