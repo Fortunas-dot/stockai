@@ -84,23 +84,62 @@ def _score(p, w):
     return sum(w[n] * p["signals"].get(n, 0.0) for n in w) / tot
 
 
+def periods(matured, horizon_s):
+    """Independent periods: whole prediction batches spaced at least one horizon apart, so no two periods share a
+    single day of price movement. Predictions made every few days with a 20-day horizon overlap; counting them all
+    as separate evidence made the brain see skill that was only noise (backtest, 28 Nov 2026)."""
+    by = {}
+    for p in matured:
+        by.setdefault(p["batch"], []).append(p)
+    out, last = [], None
+    for rows in sorted(by.values(), key=lambda r: r[0]["t"]):
+        if len(rows) >= 5 and (last is None or rows[0]["t"] - last >= horizon_s):
+            out.append(rows)
+            last = rows[0]["t"]
+    return out
+
+
+def _period_ic(pers, fn):
+    """Mean of the per-period cross-sectional ICs, its t-value over periods, and the number of periods."""
+    ics = []
+    for rows in pers:
+        ic = _corr5([fn(p) for p in rows], [p["excess"] for p in rows])
+        if ic is not None:
+            ics.append(ic)
+    k = len(ics)
+    if k < 2:
+        return (ics[0] if ics else None), None, k
+    m, sd = statistics.mean(ics), statistics.pstdev(ics)
+    return m, (m / (sd / math.sqrt(k - 1)) if sd else None), k
+
+
+def _corr5(xs, ys):
+    if len(xs) < 5:
+        return None
+    try:
+        return statistics.correlation(xs, ys)
+    except statistics.StatisticsError:
+        return None
+
+
 def analyze(matured, weights):
     s = config.settings()
-    ex = [p["excess"] for p in matured]
-    n = len(matured)
-    cut = int(n * 0.7)
-    up = [p for p in matured if p.get("mkt", 0) > 0]
-    down = [p for p in matured if p.get("mkt", 0) <= 0]
+    pers = periods(matured, s["horizon_days"] * 86400)
+    cut = int(len(pers) * 0.7)
+    up = [r for r in pers if r[0].get("mkt", 0) > 0]
+    down = [r for r in pers if r[0].get("mkt", 0) <= 0]
     sig = {}
     for name in weights:
-        ic = _corr([p["signals"].get(name, 0.0) for p in matured], ex)
-        t = _t(ic, n)
-        rec = _corr([p["signals"].get(name, 0.0) for p in matured[cut:]], [p["excess"] for p in matured[cut:]])
-        ic_up = _corr([p["signals"].get(name, 0.0) for p in up], [p["excess"] for p in up])
-        ic_dn = _corr([p["signals"].get(name, 0.0) for p in down], [p["excess"] for p in down])
-        verdict = "no data" if ic is None else "works" if t and t >= 2 else "hurts" if t and t <= -2 else "noise"
-        sig[name] = {"ic": _r(ic), "t": _r(t, 2), "n": n, "recent_ic": _r(rec), "up_ic": _r(ic_up), "down_ic": _r(ic_dn),
-                     "n_up": len(up), "n_down": len(down), "verdict": verdict}
+        f = (lambda p, n=name: p["signals"].get(n, 0.0))
+        ic, t, k = _period_ic(pers, f)
+        rec, _, _ = _period_ic(pers[cut:], f)
+        ic_up, _, k_up = _period_ic(up, f)
+        ic_dn, _, k_dn = _period_ic(down, f)
+        enough = k >= s["min_periods"]
+        verdict = ("no data" if ic is None else "too early" if not enough else
+                   "works" if t and t >= 2 else "hurts" if t and t <= -2 else "noise")
+        sig[name] = {"ic": _r(ic), "t": _r(t, 2), "n": k, "n_pred": len(matured), "recent_ic": _r(rec),
+                     "up_ic": _r(ic_up), "down_ic": _r(ic_dn), "n_up": k_up, "n_down": k_dn, "verdict": verdict}
     sectors = {}
     for p in matured:
         sectors.setdefault(p.get("sector", "?"), []).append(p)
@@ -119,12 +158,12 @@ def analyze(matured, weights):
         tick[tk] = {"n": len(rows), "hit": _r(sum(hits) / len(hits), 3) if hits else None,
                     "avg_excess": _r(statistics.mean(p["excess"] for p in rows)),
                     "buy_n": len(buys), "buy_avg_excess": _r(statistics.mean(buys)) if buys else None}
-    ic_model = _corr([p["score"] for p in matured], ex)
+    ic_model, t_model, k = _period_ic(pers, lambda p: p["score"])
+    rec_model, _, _ = _period_ic(pers[cut:], lambda p: p["score"])
     hits = [(p["score"] > 0) == (p["excess"] > 0) for p in matured if abs(p["score"]) > 0.05]
-    return {"signals": sig, "sectors": sec, "tickers": tick,
-            "model": {"ic": _r(ic_model), "t": _r(_t(ic_model, n), 2), "n": n,
-                      "hit": _r(sum(hits) / len(hits), 3) if hits else None,
-                      "recent_ic": _r(_corr([p["score"] for p in matured[cut:]], [p["excess"] for p in matured[cut:]]))}}
+    return {"signals": sig, "sectors": sec, "tickers": tick, "periods": k,
+            "model": {"ic": _r(ic_model), "t": _r(t_model, 2), "n": k, "n_pred": len(matured),
+                      "hit": _r(sum(hits) / len(hits), 3) if hits else None, "recent_ic": _r(rec_model)}}
 
 
 def beliefs(an, weights):
@@ -134,8 +173,10 @@ def beliefs(an, weights):
         if a["ic"] is None:
             continue
         lab = LABEL.get(name, name)
-        ev = f"IC {a['ic']:+.3f}, t {a['t']:+.1f}, n {a['n']}"
-        if a["verdict"] == "works":
+        ev = f"mean IC {a['ic']:+.3f}, t {(a['t'] or 0):+.1f} over {a['n']} independent periods"
+        if a["verdict"] == "too early":
+            txt, st = f"{lab}: too early to tell ({a['n']} of {config.settings()['min_periods']} periods)", "weak"
+        elif a["verdict"] == "works":
             txt, st = f"{lab} predicts which stocks beat the rest", "strong" if a["t"] >= 3 else "moderate"
         elif a["verdict"] == "hurts":
             txt, st = f"{lab} points the wrong way: stocks high on it lag", "strong" if a["t"] <= -3 else "moderate"
@@ -143,21 +184,21 @@ def beliefs(an, weights):
             txt, st = f"{lab} shows no reliable edge yet", "weak"
         out.append({"area": "signal", "key": name, "text": txt, "strength": st, "evidence": ev,
                     "weight": weights.get(name)})
-        if a["up_ic"] is not None and a["down_ic"] is not None and min(a["n_up"], a["n_down"]) >= 60 \
-                and abs(a["up_ic"] - a["down_ic"]) >= 0.08:
+        if a["up_ic"] is not None and a["down_ic"] is not None and min(a["n_up"], a["n_down"]) >= 6 \
+                and abs(a["up_ic"] - a["down_ic"]) >= 0.1:
             better = "rising" if a["up_ic"] > a["down_ic"] else "falling"
             out.append({"area": "regime", "key": name, "strength": "moderate",
                         "text": f"{lab} works better in {better} markets",
-                        "evidence": f"IC up {a['up_ic']:+.3f} (n {a['n_up']}) vs down {a['down_ic']:+.3f} (n {a['n_down']})"})
-        if a["recent_ic"] is not None and a["ic"] is not None and abs(a["recent_ic"] - a["ic"]) >= 0.08:
+                        "evidence": f"IC up {a['up_ic']:+.3f} ({a['n_up']} periods) vs down {a['down_ic']:+.3f} ({a['n_down']} periods)"})
+        if a["recent_ic"] is not None and a["ic"] is not None and a["n"] >= 10 and abs(a["recent_ic"] - a["ic"]) >= 0.1:
             out.append({"area": "change", "key": name, "strength": "weak",
                         "text": f"{lab} is {'getting stronger' if a['recent_ic'] > a['ic'] else 'fading'} lately",
                         "evidence": f"recent IC {a['recent_ic']:+.3f} vs all {a['ic']:+.3f}"})
     for sec, a in an["sectors"].items():
         if a["ic"] is not None and a["n"] >= 40 and abs(a["ic"]) >= 0.1:
-            out.append({"area": "sector", "key": sec, "strength": "moderate",
-                        "text": f"our scores {'work well' if a['ic'] > 0 else 'mislead'} in {sec}",
-                        "evidence": f"score IC {a['ic']:+.3f}, hit rate {a['hit']}, n {a['n']}"})
+            out.append({"area": "sector", "key": sec, "strength": "weak",   # pooled, overlapping: a hint, not proof
+                        "text": f"our scores {'seem to work' if a['ic'] > 0 else 'seem to mislead'} in {sec}",
+                        "evidence": f"score IC {a['ic']:+.3f}, hit rate {a['hit']}, {a['n']} overlapping predictions"})
     for tk, a in an["tickers"].items():
         if a["buy_n"] >= 8 and a["buy_avg_excess"] is not None and abs(a["buy_avg_excess"]) >= 0.02:
             good = a["buy_avg_excess"] > 0
@@ -197,10 +238,10 @@ def review():
     store.save(LEDGER, led)
     store.step("reviewer", f"judged {judged_now} predictions that are {s['horizon_days']} days old")
 
-    matured = [p for p in led if p.get("judged") and "excess" in p][-1500:]
+    matured = [p for p in led if p.get("judged") and "excess" in p]
     summary = {"judged_now": judged_now, "samples": len(matured), "changed": False}
     if len(matured) < s["min_samples"]:
-        summary["note"] = f"{len(matured)} judged predictions, need {s['min_samples']} before the brain can learn"
+        summary["note"] = f"{len(matured)} judged predictions, need {s['min_samples']} before the brain can analyse"
         store.journal("review", "reviewer", summary["note"])
         return summary
 
@@ -213,17 +254,27 @@ def review():
                            f"{len(b['beliefs'])} beliefs")
     _followups(led)
 
-    # candidate weights: only signals with clear evidence move
+    # candidate weights. The starting weights are the prior; without clear evidence a signal drifts back to its
+    # starting weight, not to zero. Clear evidence (|t| >= 2 over >= min_periods independent periods) moves it.
     old = dict(b["weights"])
     lr, floor, cap = s["learning_rate"], s["min_weight"], s["max_weight"]
-    target = {}
-    for n, a in an["signals"].items():
-        target[n] = max(a["ic"], 0.0) if a["verdict"] == "works" else 0.0
-    if sum(target.values()) == 0:
+    k = an["periods"]
+    if k < s["min_periods"]:
         store.save(BRAIN, b)
-        store.journal("review", "reviewer", "no signal has clear evidence yet (|t| < 2): weights stay as they are")
-        summary["note"] = "no clear evidence: weights unchanged"
+        summary["note"] = (f"{k} independent periods judged, need {s['min_periods']} before any weight may move "
+                           f"(about {s['min_periods'] * s['horizon_days'] // 30} months)")
+        store.journal("review", "reviewer", summary["note"])
         return summary
+    # learn from the older 70% of periods only; the newest 30% stay unseen for the test below
+    pers = periods(matured, horizon)
+    cut = int(len(pers) * 0.7)
+    train, hold = pers[:cut], pers[cut:]
+    target = {}
+    for n in old:
+        _, t, kt = _period_ic(train, lambda p, n=n: p["signals"].get(n, 0.0))
+        base = config.DEFAULT_WEIGHTS.get(n, 0.1)
+        t = t or 0.0
+        target[n] = base * (1 + min(t, 4) / 4) if t >= 2 else base * max(0.0, 1 + max(t, -4) / 4) if t <= -2 else base
     tsum = sum(target.values())
     new = {n: (1 - lr) * old[n] + lr * (target[n] / tsum) for n in old}
     new = _normalise(new, floor, cap)
@@ -233,28 +284,26 @@ def review():
         summary["note"] = "evidence agrees with current weights"
         return summary
 
-    # shadow test on the most recent 30% of judged predictions
-    hold = matured[int(len(matured) * 0.7):]
-    ex = [p["excess"] for p in hold]
-    ic_old = _corr([_score(p, old) for p in hold], ex)
-    ic_new = _corr([_score(p, new) for p in hold], ex)
+    # test on the newest 30% of independent periods, which the candidate was not learned from
+    ic_old, _, _ = _period_ic(hold, lambda p: _score(p, old))
+    ic_new, _, _ = _period_ic(hold, lambda p: _score(p, new))
     biggest = sorted(old, key=lambda n: -abs(new[n] - old[n]))[:3]
     change = "; ".join(f"{LABEL.get(n, n)} {old[n]:.0%}->{new[n]:.0%}" for n in biggest)
     ev = {"holdout_n": len(hold), "holdout_ic_before": _r(ic_old), "holdout_ic_after": _r(ic_new),
-          "signals": {n: an["signals"][n] for n in biggest}}
+          "signals": {n: an["signals"][n] for n in biggest}, "periods": k}
     title = f"Reweight signals: {change}"
-    hyp = "Signals with clear skill (|t| >= 2) deserve more weight; the rest drift to the floor."
+    hyp = ("Signals with clear skill (t >= 2 over independent periods) gain weight, signals that clearly hurt lose "
+           "weight, the rest drift back to their starting weight.")
     ev["samples"] = len(matured)
     prev = next((i for i in reversed(improve.all_()) if i["title"] == title), None)
-    if prev and prev["status"] == "rejected" and \
-            len(matured) - prev["evidence"].get("samples", 0) < s["min_samples"]:   # same idea, no new evidence yet
+    if prev and prev["status"] == "rejected" and k - prev["evidence"].get("periods", 0) < 3:   # no new evidence yet
         store.save(BRAIN, b)
-        summary["note"] = f"'{change}' was rejected on {prev['day']}; waiting for more evidence before testing again"
+        summary["note"] = f"'{change}' was rejected on {prev['day']}; waiting for 3 more periods before testing again"
         return summary
-    if ic_new is not None and (ic_old is None or ic_new >= ic_old + 0.002):
+    if ic_new is not None and len(hold) >= 4 and (ic_old is None or ic_new >= ic_old + 0.005):
         b["weights"] = new
         b["version"] += 1
-        why = f"{change} (held-out IC {ic_old or 0:+.3f} -> {ic_new:+.3f}, n {len(hold)})"
+        why = f"{change} (recent {len(hold)} periods: IC {ic_old or 0:+.3f} -> {ic_new:+.3f})"
         lesson = {"day": store.day(), "text": f"Adopted after a held-out test: {why}"}
         b["lessons"] = (b.get("lessons", []) + [lesson])[-60:]
         store.save(BRAIN, b)
@@ -268,7 +317,7 @@ def review():
         improve.add(title, "weights", hyp, "rejected", "reviewer", ev, old, new)
         store.journal("lesson", "reviewer", f"Tested '{change}' on held-out data: not better "
                                             f"({ic_old or 0:+.3f} vs {ic_new or 0:+.3f}). Kept brain v{b['version']}.")
-        store.step("reviewer", "improvement tested and rejected: not better on held-out data")
+        store.step("reviewer", "improvement tested and rejected: not better on the recent periods")
     summary.update({"weights": b["weights"], "ic_score": b["ic_score"], "hit_rate": b["hit_rate"]})
     return summary
 
@@ -279,14 +328,15 @@ def _followups(led):
     for it in improve.all_():
         if it["status"] != "adopted" or it["kind"] != "weights" or it.get("followup"):
             continue
-        after = [p for p in led if p.get("judged") and "excess" in p and p["t"] > it["t"]]
-        if len(after) < s["min_samples"] * 2:
+        after = periods([p for p in led if p.get("judged") and "excess" in p and p["t"] > it["t"]],
+                        s["horizon_days"] * 86400)
+        if len(after) < 6:
             continue
-        ic = _corr([p["score"] for p in after], [p["excess"] for p in after])
+        ic, _, k = _period_ic(after, lambda p: p["score"])
         held = ic is not None and ic > 0
-        improve.update(it["id"], followup={"day": store.day(), "ic": _r(ic), "n": len(after), "held": held})
+        improve.update(it["id"], followup={"day": store.day(), "ic": _r(ic), "n": k, "held": held})
         store.journal("lesson", "reviewer", f"Follow-up on '{it['title']}': {'held' if held else 'did not hold'} "
-                                            f"on {len(after)} new predictions (IC {ic or 0:+.3f})")
+                                            f"over {k} new independent periods (mean IC {ic or 0:+.3f})")
 
 
 def _normalise(w, floor, cap):

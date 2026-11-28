@@ -37,7 +37,7 @@ Static files: `stockai/static/` (`hq.css`, `brain3d.js`, `office3d.js` ported fr
 - `brain.py`: judges predictions, analyses skill per signal (IC, t-value, recent, rising vs falling markets), per
   sector and per stock, and writes **beliefs** with evidence. Only signals with t >= 2 gain weight; new weights are
   **tested on held-out predictions** and adopted only when better. Adopted or rejected = an **improvement moment**
-  (`improve.py`); the same rejected change is not retried until `min_samples` new predictions exist. Adopted changes
+  (`improve.py`); the same rejected change is not retried until 3 more periods exist. Adopted changes
   get a **follow-up** on later predictions (held / did not hold). Every adoption = a brain version with its reason.
 - `reflect.py`: **post-mortem** per closed position (buy thesis vs result vs universe), **daily** reflection
   (went well / wrong / next), **weekly** reflection (Claude: lessons + up to 3 proposals for the owner).

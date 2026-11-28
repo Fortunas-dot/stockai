@@ -1,4 +1,4 @@
-# Playbook — version 1.0
+# Playbook — version 1.2
 
 The team's current method. The brain's signal weights retrain themselves (see `stockai/brain.py`); everything else
 in here changes only by the owner, ideally after the reviewer's proposal plus a simulation or paper result.
@@ -12,10 +12,12 @@ in here changes only by the owner, ideally after the reviewer's proposal plus a 
 
 ## Learning (reviewer, daily)
 - Predictions are judged after 20 days: stock return minus the universe average.
-- Per signal: information coefficient (IC) over the last 1,500 judged predictions.
-- Only signals with clear evidence (t >= 2) gain weight; the rest drift to the 2% floor; cap 40%.
-- New weights are tested on the latest 30% of judged predictions (not trained on) and adopted only if better.
-  A rejected change is retried only after 30 more judged predictions. Adopted changes get a follow-up.
+- Evidence per independent period (prediction moments >= 20 days apart, no overlapping days): per period the IC
+  across the stocks; skill = mean IC, t over the periods.
+- No weight moves before 12 independent periods (~8 months). Starting weights are the prior: t >= 2 on the
+  older 70% of periods gains weight, t <= -2 loses weight, anything else drifts back to the start; cap 40%.
+- Tested on the newest 30% of periods (unseen), adopted only if better. A rejected change waits 3 more periods.
+  Adopted changes get a follow-up after 6 new periods.
 - Every change of belief = a new brain version (`data/brain_versions/`) with its reason in the journal.
 - Post-mortem per closed position; daily reflection; weekly reflection (Claude: lessons + max 3 proposals).
 - Knowledge base: online sources read twice a day; Learn turns an item into lessons and proposals.
@@ -28,3 +30,5 @@ in here changes only by the owner, ideally after the reviewer's proposal plus a 
 - 1.0 (28 Nov 2026) — first version.
 - 1.1 (28 Nov 2026) — weights move only on clear evidence and after a held-out test (backtest showed the
   1.0 brain chased noise); reflections, improvement moments and the knowledge base added.
+- 1.2 (28 Nov 2026) — evidence counted per independent period and starting weights as prior: 1.1 counted
+  overlapping predictions as separate evidence and lost money in the backtest (+7.7% vs +23.7%). See BACKTEST.md.

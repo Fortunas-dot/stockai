@@ -36,7 +36,8 @@ DEFAULT_SETTINGS = {
     "learning_rate": 0.25,
     "min_weight": 0.02,
     "max_weight": 0.40,             # no single signal may drive more than 40% of the score (robustness)
-    "min_samples": 30,              # matured predictions needed before weights move
+    "min_samples": 30,              # judged predictions needed before the brain analyses anything
+    "min_periods": 12,              # independent (non-overlapping) periods needed before any weight may move
     # --- AI (optional, Claude) ------------------------------------------------------------------------------
     "ai_model": "claude-opus-5-5",
     "ai_effort": "low",

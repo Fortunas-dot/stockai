@@ -38,13 +38,17 @@ STEPS = [
     {"agent": "reviewer", "name": "Judge and learn",
      "what": "After horizon_days each prediction is judged against the universe. Per signal, sector and stock the "
              "skill is measured; beliefs are written from it.",
-     "formula": "excess = stock return - universe average; IC = correlation(signal, excess); t = IC·√(n-2)/√(1-IC²)"},
+     "formula": "excess = stock return - universe average. Evidence is counted per independent period (prediction "
+                "moments at least horizon_days apart, so no price move counts twice): per period IC = correlation"
+                "(signal, excess) across the stocks; skill = mean IC; t = mean / (sd / √(k-1)) over k periods"},
     {"agent": "reviewer", "name": "Improve (tested)",
-     "what": "Only signals with clear evidence (t >= 2) gain weight. The new weights are tested on the most recent 30% "
-             "of judged predictions they were not trained on and adopted only if better there; otherwise rejected "
-             "and written down. Adopted changes get a follow-up on new predictions.",
-     "formula": "new = (1 - learning_rate) × old + learning_rate × IC-share; floor min_weight, cap max_weight; "
-                "adopt if held-out IC(new) >= held-out IC(old) + 0.002"},
+     "what": "No weight moves before min_periods independent periods (about 8 months). The starting weights are the "
+             "prior: a signal with t >= 2 on the older 70% of periods gains weight, t <= -2 loses weight, anything "
+             "else drifts back to its starting weight. The candidate is tested on the newest 30% of periods it was not "
+             "learned from and adopted only if better; otherwise rejected and written down. Follow-up after 6 new periods.",
+     "formula": "target = start weight × (1 + t/4) if t >= 2, × (1 + t/4) if t <= -2, else start weight; "
+                "new = (1 - learning_rate) × old + learning_rate × target; floor min_weight, cap max_weight; "
+                "adopt if test IC(new) >= test IC(old) + 0.005 over >= 4 periods"},
     {"agent": "reviewer", "name": "Reflect",
      "what": "Post-mortem on every closed position (thesis right / wrong / flat vs the universe), a daily reflection "
              "(went well, went wrong, next) and a weekly one (with Claude: lessons + proposals for the owner).",
