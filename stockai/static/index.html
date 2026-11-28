@@ -66,8 +66,13 @@ const ago=t=>{const s=(Date.now()/1000-t);return s<3600?Math.max(1,s/60|0)+"m":s
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function nav(){$("#nav").innerHTML=Object.entries(PAGES).map(([k,v])=>`<a class="${k==page?"on":""}" onclick="go('${k}')">${v}${k=="overview"&&S&&S.inbox.length?` <span class="pill warn">${S.inbox.length}</span>`:""}</a>`).join("")}
 function go(p){page=p;location.hash=p;render()}
-async function load(){try{S=await (await fetch("/api/state")).json();render()}catch(e){$("#app").innerHTML=`<div class="empty">Server not reachable</div>`}}
-async function post(u){await fetch(u,{method:"POST"});setTimeout(load,600)}
+async function load(){try{const r=await fetch("/api/state");if(r.status==401)return loginForm();S=await r.json();render()}catch(e){$("#app").innerHTML=`<div class="empty">Server not reachable</div>`}}
+async function post(u){const r=await fetch(u,{method:"POST"});if(r.status==401)return loginForm();setTimeout(load,600)}
+function loginForm(){if($("#pw"))return;S=null;$("#app").innerHTML=`<div class="card" style="max-width:360px;margin:12vh auto;text-align:center"><h3>Sign in</h3>
+ <form onsubmit="login(event)"><input id="pw" type="password" autocomplete="current-password" placeholder="Password" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:#070b11;color:var(--txt);margin:8px 0 12px">
+ <button style="width:100%">Enter</button><div id="lerr" class="small neg" style="margin-top:8px"></div></form></div>`;$("#pw").focus()}
+async function login(e){e.preventDefault();const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:$("#pw").value})});
+ if(r.ok){$("#app").innerHTML="";load()}else $("#lerr").textContent="Wrong password"}
 function sigCell(v){const a=Math.min(1,Math.abs(v));const c=v>=0?`rgba(61,245,176,${.12+a*.5})`:`rgba(255,93,115,${.12+a*.5})`;return `<span class="sig" style="background:${c}">${(v>=0?"+":"")+v.toFixed(2)}</span>`}
 function line(points,w=640,h=170,extra){if(!points.length)return '<div class="empty">No history yet: run a cycle.</div>';
  const ys=points.map(p=>p.y),mn=Math.min(...ys),mx=Math.max(...ys),sx=i=>i/(Math.max(1,points.length-1))*(w-40)+30,sy=y=>h-20-(y-mn)/((mx-mn)||1)*(h-35);
@@ -81,7 +86,8 @@ function render(){nav();if(!S)return;const m=S.metrics,g=S.gate;
  $("#mode").textContent=(m.broker||"paper")+" · "+(g=="auto"?"autopilot":g=="owner"?"orders wait for you":"trading refused");
  $("#bCycle").disabled=$("#bReview").disabled=!!S.busy;if(S.busy)$("#bCycle").textContent=S.busy+"…";else $("#bCycle").textContent="Run cycle";
  $("#app").innerHTML=({overview,signals,news,brainPage,team}[page=="brain"?"brainPage":page]||overview)()}
-function overview(){const m=S.metrics,a=S.account,pos=Object.entries(a.positions||{}).sort((x,y)=>y[1].value-x[1].value);
+function overview(){const warn=S.storage_warning?`<div class="card" style="margin-bottom:14px;border-color:#5a1d27;color:var(--bad)">${esc(S.storage_warning)}</div>`:"";return warn+overview2()}
+function overview2(){const m=S.metrics,a=S.account,pos=Object.entries(a.positions||{}).sort((x,y)=>y[1].value-x[1].value);
  const sc=(S.last_cycle.scores)||{};
  return `<div class="grid k">
  ${kpi("Equity",money(m.equity),"cash "+money(m.cash))}

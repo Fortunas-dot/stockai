@@ -96,6 +96,8 @@ def _fetch_demo(ticker, name):
 
 def scan(tickers):
     """Fetch, dedupe, score and store headlines for these tickers. Returns {ticker: [items in last 14 days]}."""
+    if market.MODE["no_news"]:   # backtest on real prices: old headlines are not freely available
+        return {}
     db = store.load("news.json", {}) or {}
     now = store.now()
     fresh = {}

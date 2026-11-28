@@ -6,9 +6,13 @@ review(): reviewer judges old predictions, retrains the brain, and once a week a
           playbook proposals (proposals go to the owner's inbox; nothing changes on its own).
 """
 import statistics
+import threading
 import time
 
 from . import ai, brain, broker, config, market, news, portfolio, signals, store, universe
+
+
+TRADE_LOCK = threading.RLock()   # a cycle and an owner approval never touch the account at the same time
 
 
 def _gate(brk):
@@ -23,6 +27,11 @@ def _gate(brk):
 
 
 def cycle(reason="schedule"):
+    with TRADE_LOCK:
+        return _cycle(reason)
+
+
+def _cycle(reason):
     t0 = time.time()
     s = config.settings()
     tickers = universe.all_tickers()
@@ -108,6 +117,11 @@ def _expire_inbox():
 
 
 def decide(order_id, yes):
+    with TRADE_LOCK:
+        return _decide(order_id, yes)
+
+
+def _decide(order_id, yes):
     """Owner approves or rejects an order from the inbox. An approved order is re-checked by the risk manager
     against the account as it is now, then executed."""
     inbox = store.load("inbox.json", []) or []

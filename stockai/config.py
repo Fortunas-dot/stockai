@@ -57,7 +57,7 @@ DEFAULT_WEIGHTS = {
 
 
 def data_dir():
-    d = Path(os.environ.get("STOCKAI_DIR") or (ROOT / "data"))
+    d = Path(os.environ.get("STOCKAI_DIR") or os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") or (ROOT / "data"))
     d.mkdir(parents=True, exist_ok=True)
     return d
 

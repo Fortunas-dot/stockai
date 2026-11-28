@@ -2,6 +2,8 @@
 
 Listens on 127.0.0.1 only. For a public address set STOCKAI_PASSWORD first (the server refuses otherwise).
 """
+import hashlib
+import hmac
 import json
 import os
 import threading
@@ -79,6 +81,9 @@ def state():
         "busy": BUSY["job"],
         "next_cycle": st.get("last_cycle", 0) + config.settings()["cycle_hours"] * 3600,
         "gate": gate,
+        "storage_warning": ("No Railway volume: every deploy starts with an empty portfolio. Add a volume at /data."
+                            if os.environ.get("RAILWAY_ENVIRONMENT") and not os.environ.get("RAILWAY_VOLUME_MOUNT_PATH")
+                            else None),
     }
 
 
@@ -90,7 +95,11 @@ class Handler(BaseHTTPRequestHandler):
         pw = os.environ.get("STOCKAI_PASSWORD")
         if not pw:
             return True
-        return self.headers.get("X-Password") == pw or f"pw={pw}" in (self.headers.get("Cookie") or "")
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == "stockai" and hmac.compare_digest(v, _token(pw)):
+                return True
+        return False
 
     def _send(self, code, body, ctype="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body, default=str).encode()
@@ -110,6 +119,21 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):
+        if self.path == "/api/login":
+            pw = os.environ.get("STOCKAI_PASSWORD") or ""
+            n = int(self.headers.get("Content-Length") or 0)
+            given = json.loads(self.rfile.read(n) or b"{}").get("password", "")
+            if not pw or not hmac.compare_digest(given.encode(), pw.encode()):
+                time.sleep(1)   # slow down guessing
+                return self._send(401, {"error": "wrong password"})
+            self.send_response(200)
+            secure = "; Secure" if os.environ.get("RAILWAY_ENVIRONMENT") else ""
+            self.send_header("Set-Cookie", f"stockai={_token(pw)}; Path=/; HttpOnly; SameSite=Strict; "
+                                           f"Max-Age={30 * 86400}{secure}")
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"ok": true}')
+            return
         if not self._auth():
             return self._send(401, {"error": "password"})
         p = self.path.strip("/").split("/")
@@ -129,6 +153,11 @@ class Handler(BaseHTTPRequestHandler):
             store.save("proposals.json", props)
             return self._send(200, {"ok": True})
         return self._send(404, {"error": "not found"})
+
+
+def _token(pw):
+    """Session cookie value: derived from the password, so changing the password signs everyone out."""
+    return hashlib.sha256(("fortuna-capital:" + pw).encode()).hexdigest()
 
 
 def run(port=8790, host="127.0.0.1"):

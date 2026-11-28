@@ -3,6 +3,7 @@
 history(ticker) -> [(unix_time, close), ...] oldest first, never later than the store clock (so the simulator
 cannot peek into the future).
 """
+import bisect
 import json
 import math
 import random
@@ -11,7 +12,7 @@ import urllib.request
 
 from . import store
 
-MODE = {"demo": False}
+MODE = {"demo": False, "range": "2y", "no_news": False}  # backtest: range "5y", no_news True
 UA = {"User-Agent": "Mozilla/5.0 (StockAI research bot)"}
 _mem = {}
 
@@ -47,27 +48,29 @@ def _synthetic(ticker, days=900):
 
 
 def history(ticker):
-    key = ("demo" if MODE["demo"] else "live", ticker)
+    key = ("demo" if MODE["demo"] else "live", MODE["range"], ticker)
+    fname = f"prices/{ticker}.json" if MODE["range"] == "2y" else f"prices/{ticker}-{MODE['range']}.json"
     cached = _mem.get(key)
     if not cached or (not MODE["demo"] and time.time() - cached[0] > 6 * 3600):
         series = None
         if MODE["demo"]:
             series = _synthetic(ticker)
         else:
-            disk = store.load(f"prices/{ticker}.json")
+            disk = store.load(fname)
             if disk and time.time() - disk.get("at", 0) < 6 * 3600:
                 series = [tuple(x) for x in disk["series"]]
             else:
                 try:
-                    series = _fetch_yahoo(ticker)
-                    store.save(f"prices/{ticker}.json", {"at": time.time(), "series": series})
+                    series = _fetch_yahoo(ticker, MODE["range"])
+                    store.save(fname, {"at": time.time(), "series": series})
                 except Exception as e:  # network down: fall back to the last copy on disk
                     store.journal("alert", "news-scout", f"price fetch failed for {ticker}: {e}")
                     series = [tuple(x) for x in (disk or {}).get("series", [])]
-        cached = (time.time(), series or [])
+        series = series or []
+        cached = (time.time(), series, [p[0] for p in series])
         _mem[key] = cached
-    clock = store.now()
-    return [p for p in cached[1] if p[0] <= clock]
+    n = bisect.bisect_right(cached[2], store.now())   # never later than the clock: no peeking ahead
+    return cached[1][:n]
 
 
 def last_price(ticker):
@@ -77,10 +80,6 @@ def last_price(ticker):
 
 def price_on(ticker, t):
     """Close on or before time t (used by the reviewer to judge old predictions)."""
-    best = None
-    for ts, c in history(ticker):
-        if ts <= t:
-            best = c
-        else:
-            break
-    return best
+    h = history(ticker)
+    i = bisect.bisect_right([p[0] for p in h], t)
+    return h[i - 1][1] if i else None
