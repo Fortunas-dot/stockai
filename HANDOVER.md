@@ -23,10 +23,35 @@ python -m stockai cycle | review | status
 | trader | Swift | `broker.py` | PaperBroker (local) or AlpacaBroker (paper/live) |
 | reviewer | Sage | `brain.py`, `orchestrator.review` | judges predictions, retrains weights, versions, lessons |
 
+## Dashboard (same structure as Fortuna HQ, e-com)
+Side menu: **Office** (trading floor: six desks around the brain, ported canvas from HQ), Overview, Inbox ·
+**Departments**: Research desk (news, ESG), Analysis (ranking), Portfolio (holdings + buy thesis, target, trades),
+Risk (veto per order, limits), Trading desk (orders waiting for you) · **Brain**: Team brain (beliefs, skill per
+signal / sector / stock, lessons), Logic (every step + formula, every number with its comment from `config.py`,
+mandate, playbook, agent roles), Brain versions (what changed, why, the test it passed, follow-up), Improvements,
+Reflections (post-mortems, daily, weekly, buy reasons), Knowledge base, Backtest · **Operate**: Agents, Agent work
+(run log, step per agent), Activity (journal with filters).
+Static files: `stockai/static/` (`hq.css`, `brain3d.js`, `office3d.js` ported from E-com Agents; `app.js`, `app.css`).
+
+## Self-improvement (how the team gets better)
+- `brain.py`: judges predictions, analyses skill per signal (IC, t-value, recent, rising vs falling markets), per
+  sector and per stock, and writes **beliefs** with evidence. Only signals with t >= 2 gain weight; new weights are
+  **tested on held-out predictions** and adopted only when better. Adopted or rejected = an **improvement moment**
+  (`improve.py`); the same rejected change is not retried until `min_samples` new predictions exist. Adopted changes
+  get a **follow-up** on later predictions (held / did not hold). Every adoption = a brain version with its reason.
+- `reflect.py`: **post-mortem** per closed position (buy thesis vs result vs universe), **daily** reflection
+  (went well / wrong / next), **weekly** reflection (Claude: lessons + up to 3 proposals for the owner).
+- `knowledge.py`: **Knowledge base** of online sources (YouTube channels, blogs, RSS), read free twice a day,
+  tagged by which signal/rule they touch. **Learn** (Claude, a few cents) turns an item into lessons; a lesson with a
+  concrete change becomes a **proposed improvement** in the Inbox. Auto-learn off by default
+  (`knowledge_auto_learn`, `knowledge_weekly_cap`). Seed sources: Alpha Architect, Aswath Damodaran, Ben Felix.
+- `store.run_start/step/run_end`: run log (`runs.json`), shown in Agent work and as live agents in the office.
+
 ## Data (per workspace folder, `STOCKAI_DIR`, default `data/`)
 `portfolio.json` (paper account, trades, equity curve), `brain.json` + `brain_versions/`, `predictions.json`
 (ledger), `news.json`, `journal.json` (team log), `inbox.json` (orders waiting for the owner), `proposals.json`,
-`last_cycle.json`, `prices/`, `keys.env` (secrets, git-ignored).
+`last_cycle.json`, `prices/`, `improvements.json`, `reflections.json`, `knowledge.json`, `runs.json`,
+`keys.env` (secrets, git-ignored).
 
 ## Keys (optional)
 - `ANTHROPIC_API_KEY`: Claude reads headlines (one call per cycle) + weekly reflection. Model in `config.py`.
@@ -47,5 +72,5 @@ python -m stockai cycle | review | status
 
 ## Status
 - Verified: offline simulation (400 days, brain retrained to v17, risk vetoes, stop losses, trades).
-- Not yet verified: Claude news reading (no key on the laptop), Alpaca (no account).
+- Not yet verified: anything with Claude (news reading, weekly reflection, Learn), Alpaca (no account).
 - Simulator news leads prices on purpose: its returns prove the mechanics, not an edge.

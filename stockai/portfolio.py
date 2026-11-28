@@ -65,6 +65,12 @@ def propose(scored, account):
             orders.append(_order(tk, "buy", diff, why, sc))
         else:
             orders.append(_order(tk, "sell", -diff, f"trim to target {w:.1%} (score {sc:+.2f})", sc))
+    for o in orders:   # the thesis: why we buy, kept with the position for the post-mortem
+        if o["side"] == "buy":
+            sig = scored[o["ticker"]]["signals"]
+            o["thesis"] = {"day": store.day(), "score": o["score"],
+                           "drivers": [{"signal": n, "value": v} for n, v in
+                                       sorted(sig.items(), key=lambda x: -x[1])[:3] if v > 0]}
     orders.sort(key=lambda o: (o["side"] != "sell", -o["amount"]))
     store.journal("hypothesis", "portfolio-manager",
                   f"target portfolio: {len(target)} stocks, {len(orders)} orders proposed",

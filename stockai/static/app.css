@@ -1,0 +1,38 @@
+/* Fortuna Capital additions on top of the HQ look */
+.sigc{display:inline-block;min-width:48px;text-align:center;border-radius:6px;font-family:var(--mono);font-size:11px;padding:1px 4px}
+.pos{color:var(--ok)}.neg{color:var(--bad)}.gold{color:var(--accent)}
+.wbar{height:6px;background:var(--track);border-radius:4px;overflow:hidden;min-width:70px}.wbar i{display:block;height:100%;background:linear-gradient(90deg,var(--violet),var(--ok))}
+.tblw{overflow:auto;border-radius:11px}
+.belief{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--panel2);margin-bottom:8px}
+.belief .st{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.st.strong{background:var(--ok-soft);color:var(--ok)}.st.moderate{background:var(--info-soft);color:var(--info)}.st.weak{background:var(--panel);color:var(--muted)}
+.belief b{display:block;font-weight:500}.belief .mini{font-family:var(--mono)}
+.imp{border-left:3px solid var(--line2);padding:12px 14px;background:var(--panel);border-radius:10px;margin-bottom:10px}
+.imp.adopted{border-left-color:var(--ok)}.imp.rejected{border-left-color:var(--bad)}.imp.proposed{border-left-color:var(--accent)}.imp.approved{border-left-color:var(--info)}
+.imp h4{margin:0 0 4px;font-family:var(--serif);font-weight:500;font-size:15px}
+.statp{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:var(--panel2);color:var(--muted)}
+.statp.adopted,.statp.right,.statp.done,.statp.held{background:var(--ok-soft);color:var(--ok)}
+.statp.rejected,.statp.wrong,.statp.failed{background:var(--bad-soft);color:var(--bad)}
+.statp.proposed,.statp.running,.statp.blocked{background:var(--accent-soft);color:var(--accent)}
+.statp.approved{background:var(--info-soft);color:var(--info)}
+.wdiff{display:grid;grid-template-columns:150px 1fr 60px 60px 60px;gap:6px 10px;align-items:center;font-size:12.5px;margin-top:8px}
+.wdiff span{font-family:var(--mono)}
+.step{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}.step:last-child{border:0}
+.step .who{min-width:120px;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.runbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.runbox summary{cursor:pointer;display:flex;gap:10px;align-items:center;list-style:none}
+.flowstep{display:grid;grid-template-columns:44px 1fr;gap:14px;margin-bottom:14px}
+.flowstep .n{width:44px;height:44px;border-radius:50%;border:2px solid var(--line2);display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:18px}
+.flowstep code{display:block;margin-top:6px;padding:8px 10px;white-space:pre-wrap;font-family:var(--mono);font-size:12px;background:var(--panel2);border-radius:8px}
+.md{white-space:pre-wrap;font-size:13.5px;line-height:1.6;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.kitem{padding:12px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);margin-bottom:8px}
+.kitem .tags{display:inline-flex;gap:4px;flex-wrap:wrap}
+.kitem .tag{font-family:var(--mono);font-size:10px;padding:1px 7px;border-radius:99px;background:var(--info-soft);color:var(--info)}
+.fbar input,.fbar select{width:auto;flex:1 1 200px}
+.fbar select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:8px 10px}
+.agentcard{display:flex;gap:14px;align-items:flex-start;padding:16px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+.orb{width:38px;height:38px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 35%,#BFF3EE,#4FD1C5 45%,#0E2A28 80%);box-shadow:0 0 18px -2px rgba(79,209,197,.6)}
+.orb.idle{filter:grayscale(.8) brightness(.7);box-shadow:none}.orb.blocked{background:radial-gradient(circle at 35% 35%,#FFE9B0,#F2C14E 45%,#2D2410 80%);box-shadow:0 0 18px -2px rgba(242,193,78,.6)}
+.chart{width:100%}
+.chart text{fill:var(--muted);font-size:10px;font-family:var(--mono)}
+.two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px}@media(max-width:1000px){.two{grid-template-columns:1fr}}

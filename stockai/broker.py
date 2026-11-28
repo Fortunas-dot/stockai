@@ -53,7 +53,8 @@ class PaperBroker:
             if amount <= 0:
                 return {"ok": False, "error": "not enough cash"}
             qty = amount / fill
-            p = acc["positions"].get(tk, {"qty": 0.0, "avg_cost": 0.0, "opened": store.now()})
+            p = acc["positions"].get(tk, {"qty": 0.0, "avg_cost": 0.0, "opened": store.now(),
+                                          "thesis": order.get("thesis")})
             p["avg_cost"] = (p["qty"] * p["avg_cost"] + qty * fill) / (p["qty"] + qty)
             p["qty"] += qty
             acc["positions"][tk] = p
@@ -68,15 +69,19 @@ class PaperBroker:
             acc["cash"] += qty * fill - FEE
             pnl = (fill - p["avg_cost"]) * qty
             p["qty"] -= qty
-            if p["qty"] <= 1e-9:
+            closed = p["qty"] <= 1e-9
+            if closed:
                 del acc["positions"][tk]
             order["pnl"] = round(pnl, 2)
+            exit_info = {"avg_cost": p["avg_cost"], "opened": p.get("opened"), "thesis": p.get("thesis"),
+                         "closed": closed}
         tr = {"t": store.now(), "day": store.day(), "ticker": tk, "side": side, "qty": round(qty, 6),
               "price": round(fill, 4), "value": round(qty * fill, 2), "fee": FEE, "pnl": order.get("pnl"),
               "why": order.get("why", ""), "order_id": order.get("id")}
         acc["trades"].append(tr)
         store.save("portfolio.json", acc)
-        return {"ok": True, "fill": tr}
+        # the reviewer needs the entry (cost, day, thesis) for the post-mortem; not stored twice in trades
+        return {"ok": True, "fill": dict(tr, **exit_info) if side == "sell" else tr}
 
     def mark(self):
         """Store today's equity (one point per day) for the equity curve and the daily loss halt."""

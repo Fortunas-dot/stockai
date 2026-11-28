@@ -23,7 +23,7 @@ def main(argv=None):
     ap.add_argument("cmd", choices=["serve", "cycle", "review", "simulate", "backtest", "status"])
     ap.add_argument("--demo", action="store_true", help="synthetic prices and news, data in data-demo/")
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8790)))
-    ap.add_argument("--host", default="0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
+    ap.add_argument("--host", default="0.0.0.0" if os.environ.get("RAILWAY_ENVIRONMENT") else "127.0.0.1")
     ap.add_argument("--days", type=int, default=400)
     ap.add_argument("--years", type=float, default=4.0, help="backtest: years to replay (max ~4, 5y of data)")
     ap.add_argument("--every", type=int, default=5, help="simulate: trading cycle every N days")

@@ -42,6 +42,9 @@ DEFAULT_SETTINGS = {
     "ai_effort": "low",
     "ai_news": True,                # use Claude to read headlines when ANTHROPIC credentials exist
     "ai_weekly_reflection": True,   # reviewer asks Claude for lessons + playbook proposals once a week
+    # --- knowledge base (online sources) -------------------------------------------------------------------
+    "knowledge_auto_learn": False,  # let Claude learn new relevant items by itself (costs a few cents each)
+    "knowledge_weekly_cap": 5,      # max items auto-learned per week
 }
 
 # starting weights of the signals the quant + ESG + news agents produce; the reviewer retrains these

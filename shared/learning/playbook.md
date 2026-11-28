@@ -13,9 +13,12 @@ in here changes only by the owner, ideally after the reviewer's proposal plus a 
 ## Learning (reviewer, daily)
 - Predictions are judged after 20 days: stock return minus the universe average.
 - Per signal: information coefficient (IC) over the last 1,500 judged predictions.
-- Weights move 25% of the way toward the measured skill, floor 2% and cap 40% each, after at least 30 judged predictions.
+- Only signals with clear evidence (t >= 2) gain weight; the rest drift to the 2% floor; cap 40%.
+- New weights are tested on the latest 30% of judged predictions (not trained on) and adopted only if better.
+  A rejected change is retried only after 30 more judged predictions. Adopted changes get a follow-up.
 - Every change of belief = a new brain version (`data/brain_versions/`) with its reason in the journal.
-- Weekly (Claude key): lessons + max 3 proposals in the dashboard. Owner accepts or dismisses.
+- Post-mortem per closed position; daily reflection; weekly reflection (Claude: lessons + max 3 proposals).
+- Knowledge base: online sources read twice a day; Learn turns an item into lessons and proposals.
 
 ## Known limits
 - The simulator's synthetic news leads prices on purpose, so its returns prove the plumbing, not an edge.
@@ -23,3 +26,5 @@ in here changes only by the owner, ideally after the reviewer's proposal plus a 
 
 ## Changelog
 - 1.0 (28 Nov 2026) — first version.
+- 1.1 (28 Nov 2026) — weights move only on clear evidence and after a held-out test (backtest showed the
+  1.0 brain chased noise); reflections, improvement moments and the knowledge base added.

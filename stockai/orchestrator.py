@@ -9,7 +9,7 @@ import statistics
 import threading
 import time
 
-from . import ai, brain, broker, config, market, news, portfolio, signals, store, universe
+from . import brain, broker, config, market, news, portfolio, reflect, signals, store, universe
 
 
 TRADE_LOCK = threading.RLock()   # a cycle and an owner approval never touch the account at the same time
@@ -28,7 +28,14 @@ def _gate(brk):
 
 def cycle(reason="schedule"):
     with TRADE_LOCK:
-        return _cycle(reason)
+        store.run_start("cycle", reason)
+        try:
+            r = _cycle(reason)
+            store.run_end("done" if r.get("ok") else "failed", r.get("message") or r.get("error", ""))
+            return r
+        except Exception as e:
+            store.run_end("failed", f"cycle failed: {e}")
+            raise
 
 
 def _cycle(reason):
@@ -37,22 +44,31 @@ def _cycle(reason):
     tickers = universe.all_tickers()
     store.journal("start", "orchestrator", f"cycle started ({reason}): {len(tickers)} stocks in the universe")
     _expire_inbox()
+    store.step("news-scout", f"reading news for {len(tickers)} stocks", "running")
     news_db = news.scan(tickers)
+    store.step("news-scout", f"news read: {sum(len(v) for v in news_db.values())} headlines in memory")
+    store.step("quant-analyst", "computing signals and scores", "running")
     b = brain.load()
     scored = signals.compute(tickers, news_db, b["weights"])
     if not scored:
         store.journal("alert", "orchestrator", "no price data: cycle stopped")
         return {"ok": False, "error": "no price data"}
     brain.record_predictions(scored)
-    for tk, sc in scored.items():
-        if sc["raw"]["_controversy"] >= 0.5:
-            store.journal("alert", "esg-analyst",
-                          f"{tk}: ESG controversy {sc['raw']['_controversy']:.2f} in the news, ESG score lowered")
+    top = sorted(scored, key=lambda t: -scored[t]["score"])[:3]
+    store.step("quant-analyst", f"scored {len(scored)} stocks with brain v{b['version']}; top: {', '.join(top)}")
+    flagged = [tk for tk, sc in scored.items() if sc["raw"]["_controversy"] >= 0.5]
+    for tk in flagged:
+        store.journal("alert", "esg-analyst",
+                      f"{tk}: ESG controversy {scored[tk]['raw']['_controversy']:.2f} in the news, ESG score lowered")
+    store.step("esg-analyst", f"ESG screen: {len(flagged)} controversies" + (f" ({', '.join(flagged)})" if flagged else ""))
     brk = broker.get()
     curve = brk.mark()
     account = brk.account()
     orders, target = portfolio.propose(scored, account)
+    store.step("portfolio-manager", f"target: {len(target)} stocks, {len(orders)} orders proposed")
     orders = portfolio.check(orders, account, scored, curve)
+    nb = sum(1 for o in orders if not o["risk"]["ok"])
+    store.step("risk-manager", f"{len(orders) - nb} orders passed, {nb} blocked")
     gate = _gate(brk)
     executed, waiting = [], []
     for o in orders:
@@ -73,6 +89,9 @@ def _cycle(reason):
         store.save("inbox.json", inbox + waiting)
     if executed:
         brk.mark()
+    store.step("trader", f"{len(executed)} executed, {len(waiting)} waiting for the owner"
+               + (" (live keys without live_trading: refused)" if gate == "refuse" else ""),
+               "blocked" if waiting else "done")
     snap = {"t": store.now(), "day": store.day(), "weights": b["weights"], "brain_version": b["version"],
             "target": target, "orders": orders, "gate": gate,
             "scores": {tk: {"score": v["score"], "signals": v["signals"], "name": v["meta"][0], "sector": v["meta"][1],
@@ -98,6 +117,8 @@ def _execute(brk, o):
         pnl = f" (result {f['pnl']:+.2f})" if f.get("pnl") is not None else ""
         store.journal("trade", "trader", f"{o['side'].upper()} {o['ticker']} for {f.get('value', o['amount']):.2f}: "
                                          f"{o['why']}{pnl}", {"order": o["id"]})
+        if o["side"] == "sell" and f.get("avg_cost") and f.get("closed"):
+            reflect.trade_postmortem(f)
     else:
         o["status"] = "failed"
         o["error"] = r.get("error")
@@ -151,28 +172,29 @@ def _decide(order_id, yes):
 
 
 def review(reason="schedule"):
-    s = config.settings()
-    out = brain.review()
-    state = store.load("state.json", {}) or {}
-    state["last_review"] = store.now()
-    # weekly reflection with Claude (optional)
-    if s["ai_weekly_reflection"] and ai.available() and store.now() - state.get("last_reflection", 0) > 7 * 86400:
-        week = [j for j in (store.load("journal.json", []) or []) if store.now() - j["t"] < 7 * 86400][-300:]
-        ctx = {"journal": [{k: j[k] for k in ("day", "kind", "agent", "text")} for j in week],
-               "brain": brain.load(), "metrics": metrics(), "settings": s,
-               "playbook": (config.ROOT / "shared" / "learning" / "playbook.md").read_text(encoding="utf-8")}
-        js = ai.reflect(ctx)
-        if js:
-            for l in js.get("lessons", [])[:8]:
-                store.journal("lesson", "reviewer", l)
-            props = store.load("proposals.json", []) or []
-            for p in js.get("proposals", [])[:3]:
-                p.update({"id": "p_" + str(int(store.now())) + str(len(props)), "day": store.day(), "status": "open"})
-                props.append(p)
-            store.save("proposals.json", props)
-            state["last_reflection"] = store.now()
-    store.save("state.json", state)
-    return out
+    """Reviewer: judge + learn (brain), then reflect (daily, weekly). One run in the run log."""
+    with TRADE_LOCK:
+        store.run_start("review", reason)
+        try:
+            store.step("reviewer", "judging old predictions", "running")
+            out = brain.review()
+            brk = broker.get()
+            curve = brk.mark()
+            d = reflect.daily(brk.account(), curve)
+            if d:
+                store.step("reviewer", f"daily reflection: {d['return']:+.2%} vs universe {d['universe']:+.2%}")
+            w = reflect.weekly(metrics())
+            if w:
+                store.step("reviewer", f"weekly reflection ({w['by']}): {len(w['lessons'])} lessons, "
+                                       f"{len(w['proposals'])} proposals for the owner")
+            state = store.load("state.json", {}) or {}
+            state["last_review"] = store.now()
+            store.save("state.json", state)
+            store.run_end("done", out.get("note") or ("brain improved" if out.get("changed") else "review done"))
+            return out
+        except Exception as e:
+            store.run_end("failed", f"review failed: {e}")
+            raise
 
 
 def metrics():
@@ -208,3 +230,8 @@ def metrics():
         "holdings": len(acc["positions"]), "brain_version": b["version"], "hit_rate": b.get("hit_rate"),
         "ic_score": b.get("ic_score"), "samples": b.get("samples", 0), "since": store.day(start_t),
     }
+
+
+def ai_ready():
+    from . import ai
+    return ai.client() is not None

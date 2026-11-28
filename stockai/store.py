@@ -52,3 +52,40 @@ def journal(kind, agent, text, data=None):
         log = load("journal.json", []) or []
         log.append({"t": now(), "day": day(), "kind": kind, "agent": agent, "text": text, "data": data or {}})
         save("journal.json", log[-3000:])
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Run log: every cycle / review is a run with one step per agent action (Operate › Agent work in the dashboard).
+RUN = {"current": None}
+
+
+def run_start(kind, reason=""):
+    r = {"id": f"r_{int(now())}_{kind}", "kind": kind, "reason": reason, "t": now(), "day": day(),
+         "wall": time.time(), "status": "running", "steps": []}
+    RUN["current"] = r
+    return r
+
+
+def step(agent, text, status="done", data=None):
+    """Record what an agent just did. The newest step's agent shows as 'working' in the office."""
+    r = RUN["current"]
+    if r is None:
+        return
+    prev = r["steps"][-1] if r["steps"] else None
+    if prev and prev["status"] == "running":
+        prev["status"] = "done"
+        prev["ms"] = int((time.time() - prev["wall"]) * 1000)
+    r["steps"].append({"agent": agent, "text": text, "status": status, "wall": time.time(), "t": now(),
+                       "data": data or {}})
+
+
+def run_end(status="done", summary=""):
+    r = RUN["current"]
+    if r is None:
+        return
+    step("orchestrator", summary or f"{r['kind']} {status}", "done")
+    r.update({"status": status, "summary": summary, "ms": int((time.time() - r["wall"]) * 1000)})
+    runs = load("runs.json", []) or []
+    runs.append(r)
+    save("runs.json", runs[-300:])
+    RUN["current"] = None
