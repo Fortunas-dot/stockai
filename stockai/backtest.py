@@ -114,3 +114,82 @@ def run(years=4.0, every=5):
     out.write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(json.dumps(report, indent=1))
     return report
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Focus backtest: what if the team only ever deals with 4-5 stocks?
+#  A. "Best 5": every cycle the team holds only its top 5 of the whole universe (concentrated, 20% each).
+#  B. "Fixed 5": the team is given 5 stocks and only those (its research, signals and timing on just them),
+#     compared with simply buying and holding the same 5. Which 5 matters a lot, and choosing them today would be
+#     hindsight, so B is run on many random baskets plus the 5 highest ESG ratings: it shows whether the team's work
+#     on a basket beats holding that basket, whatever the basket is.
+# Deep company research by Claude cannot be backtested honestly: Claude already knows what happened in 2022-2026.
+
+FOCUS_SETTINGS = {"max_holdings": 5, "max_position": 0.20, "max_sector": 0.40}
+
+
+def _with(tickers, overrides, fn):
+    from . import universe
+    saved_t, saved_s = universe.all_tickers, dict(config.DEFAULT_SETTINGS)
+    try:
+        if tickers is not None:
+            sub = {k: v for k, v in universe.UNIVERSE.items() if k in tickers}
+            universe.all_tickers = lambda: dict(sub)
+        config.DEFAULT_SETTINGS.update(overrides)
+        return fn()
+    finally:
+        universe.all_tickers = saved_t
+        config.DEFAULT_SETTINGS.clear()
+        config.DEFAULT_SETTINGS.update(saved_s)
+
+
+def _hold_curve(tickers, curve, start_t):
+    vals = _bench_curve(tickers, curve, start_t)
+    return vals
+
+
+def run_focus(years=4.0, every=5, baskets=12, seed=7):
+    import random
+    market.MODE.update({"demo": False, "range": "5y", "no_news": True})
+    from . import universe
+    allt = sorted(universe.UNIVERSE)
+    days = years * 365
+    t0 = time.time()
+    out = {"years": years, "every": every}
+    print(f"Focus backtest on real prices, {years} years")
+
+    # A: best 5 of the universe
+    a = _with(None, FOCUS_SETTINGS, lambda: _run("focus-best5", years, every, True))
+    curve = a["curve"]
+    bench = _bench_curve(allt, curve, a["start_t"])
+    out["best5"] = {"team": _stats([p["equity"] for p in curve], days), "universe_hold": _stats(bench, days),
+                    "trades": a["metrics"]["trades"], "period": f"{curve[0]['day']} .. {curve[-1]['day']}"}
+    print("A best-5:", out["best5"]["team"], "vs universe hold", out["best5"]["universe_hold"])
+
+    # B: fixed baskets
+    rnd = random.Random(seed)
+    sets = [("top ESG", sorted(allt, key=lambda t: -universe.UNIVERSE[t][3])[:5])]
+    sets += [(f"random {i + 1}", sorted(rnd.sample(allt, 5))) for i in range(baskets)]
+    rows = []
+    for name, tks in sets:
+        r = _with(tks, dict(FOCUS_SETTINGS, max_position=0.25, max_sector=0.60, min_score=0.0),
+                  lambda: _run("focus-" + name.replace(" ", ""), years, every, True))
+        hold = _bench_curve(tks, r["curve"], r["start_t"])
+        team = _stats([p["equity"] for p in r["curve"]], days)
+        h = _stats(hold, days)
+        rows.append({"basket": name, "tickers": tks, "team": team, "hold": h, "trades": r["metrics"]["trades"],
+                     "edge": round(team["total"] - h["total"], 4)})
+        print(f"B {name:10s} {','.join(tks):32s} team {team['total']:+.1%} (dd {team['max_drawdown']:.1%}) "
+              f"hold {h['total']:+.1%} (dd {h['max_drawdown']:.1%}) edge {team['total'] - h['total']:+.1%}")
+    out["fixed"] = rows
+    edges = [r["edge"] for r in rows]
+    out["fixed_summary"] = {"baskets": len(rows), "team_beat_hold": sum(1 for e in edges if e > 0),
+                            "avg_edge": round(statistics.mean(edges), 4), "median_edge": round(statistics.median(edges), 4),
+                            "avg_team_dd": round(statistics.mean(r["team"]["max_drawdown"] for r in rows), 4),
+                            "avg_hold_dd": round(statistics.mean(r["hold"]["max_drawdown"] for r in rows), 4)}
+    out["runtime_s"] = round(time.time() - t0)
+    p = config.ROOT / "data-backtest" / "focus.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(out, indent=1), encoding="utf-8")
+    print(json.dumps(out["fixed_summary"], indent=1))
+    return out
