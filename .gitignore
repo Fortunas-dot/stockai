@@ -1,0 +1,6 @@
+data/
+data-demo/
+data-sim/
+__pycache__/
+*.pyc
+keys.env

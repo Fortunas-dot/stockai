@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {"name": "stockai-demo", "runtimeExecutable": "python", "runtimeArgs": ["-m", "stockai", "serve", "--demo"], "port": 8790},
+    {"name": "stockai", "runtimeExecutable": "python", "runtimeArgs": ["-m", "stockai", "serve"], "port": 8790}
+  ]
+}

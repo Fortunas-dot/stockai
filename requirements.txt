@@ -1,0 +1,2 @@
+# Runs on the Python standard library. Optional: the Claude client for AI news reading + weekly reflection.
+anthropic>=2.1,<3
