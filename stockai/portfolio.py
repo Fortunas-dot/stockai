@@ -23,8 +23,8 @@ def _weekdays(t0, t1):
 
 
 def rebalance_due():
-    """Hypothesis H7 (research/RESULTS.md): trading every 21 trading days beat every 5, in both halves of 9 years.
-    So the portfolio is only rebuilt every `rebalance_days` trading days; in between only the stop loss trades."""
+    """Rebuild the portfolio every `rebalance_days` trading days to keep costs low. (Research H7 first suggested
+    an edge for trading less; with dividends included it did not hold, see research/RESULTS-2.md.) So the portfolio is only rebuilt every `rebalance_days` trading days; in between only the stop loss trades."""
     last = (store.load("state.json", {}) or {}).get("last_rebalance")
     return last is None or _weekdays(last, store.now()) >= config.settings()["rebalance_days"]
 

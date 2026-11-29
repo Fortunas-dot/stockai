@@ -15,15 +15,16 @@ DEFAULT_SETTINGS = {
     "autopilot": True,              # paper mode: run cycles on a timer and execute approved orders by itself
     "cycle_hours": 6,               # how often the orchestrator runs a full cycle when autopilot is on
     "review_hours": 24,             # how often the reviewer scores old predictions and retrains the brain
-    "starting_cash": 10000.0,       # paper account start (EUR/USD, one currency, no FX)
+    "starting_cash": 100.0,         # paper account start: the owner's 100 euro test (one currency, no FX)
+    "fee_fixed": 1.0,               # paper broker: fixed cost per trade. Set it to your broker's real fee (0 if commission-free)
     # --- portfolio manager ---------------------------------------------------------------------------------
     "max_holdings": 12,
     "min_score": 0.10,              # a stock needs at least this score (-1..1) to be bought
     "sell_score": -0.10,            # a holding below this score is sold
     "cash_buffer": 0.05,            # always keep 5% cash
-    "rebalance_days": 21,           # rebuild the portfolio every 21 trading days; in between only the stop loss trades (H7)
+    "rebalance_days": 21,           # rebuild the portfolio every 21 trading days; in between only the stop loss trades (keeps costs low)
     "rebalance_band": 0.02,         # ignore weight drifts smaller than 2% of equity (no churn)
-    "min_order": 50.0,              # no orders smaller than this
+    "min_order": 2.0,               # no orders smaller than this (a 100 euro account has positions of ~8 euro)
     # --- risk manager (veto) -------------------------------------------------------------------------------
     "max_position": 0.10,           # max 10% of equity in one stock
     "max_sector": 0.30,             # max 30% of equity in one sector

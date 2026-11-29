@@ -17,9 +17,9 @@ with lower drawdowns. Horizon: weeks to months, not day trading.
 - Max 10% per stock, max 30% per sector, at least 5% cash, max 12 holdings.
 - Stop loss: sell at 15% below average cost.
 - No new buys after equity fell 4% in a day, or when the price is older than 5 days.
-- Max 8 orders per cycle; orders under 50 are skipped.
-- The portfolio is rebuilt every 21 trading days (research H7: trading less often scored better in both halves
-  of 9 years). In between, only the stop loss may trade; news and scores are still read every cycle.
+- Max 8 orders per cycle; orders under 2 are skipped (100 euro test account).
+- The portfolio is rebuilt every 21 trading days, to keep trading costs low (research H7 did not hold up with
+  dividends included, so this is about costs, not an edge). In between, only the stop loss may trade; news and scores are still read every cycle.
 
 ## Money and approvals
 - Default: local paper account (fake money).

@@ -19,15 +19,35 @@ OUT = config.ROOT / "research"
 
 
 # ------------------------------------------------------------------------------------------------ data
-def load_prices():
-    cache = config.ROOT / "data-research" / "prices10y.json"
+def _fetch_adjusted(tk, since):
+    """Daily closes adjusted for dividends and splits, from `since` (unix time) until now."""
+    import urllib.request
+    url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{tk}?period1={int(since)}"
+           f"&period2={int(time.time())}&interval=1d")
+    with urllib.request.urlopen(urllib.request.Request(url, headers=market.UA), timeout=30) as r:
+        js = json.loads(r.read().decode("utf-8"))
+    res = js["chart"]["result"][0]
+    adj = res["indicators"]["adjclose"][0]["adjclose"]
+    return [(t, round(c, 4)) for t, c in zip(res.get("timestamp") or [], adj) if c is not None]
+
+
+DATASETS = {   # name: (cache file, fetch)
+    "10y": ("prices10y.json", lambda tk: market._fetch_yahoo(tk, "10y")),
+    "10y_adj": ("prices10y_adj.json", lambda tk: _fetch_adjusted(tk, time.time() - 10 * 365.25 * 86400)),
+    "long_adj": ("prices2000_adj.json", lambda tk: _fetch_adjusted(tk, 946684800)),   # 1 Jan 2000
+}
+
+
+def load_prices(kind="10y"):
+    name, fetch = DATASETS[kind]
+    cache = config.ROOT / "data-research" / name
     cache.parent.mkdir(parents=True, exist_ok=True)
     if cache.exists() and time.time() - cache.stat().st_mtime < 3 * 86400:
         raw = json.loads(cache.read_text(encoding="utf-8"))
     else:
         raw = {}
         for tk in universe.UNIVERSE:
-            raw[tk] = market._fetch_yahoo(tk, "10y")
+            raw[tk] = fetch(tk)
             time.sleep(0.3)
         cache.write_text(json.dumps(raw), encoding="utf-8")
     days = sorted({time.strftime("%Y-%m-%d", time.gmtime(t)) for s in raw.values() for t, _ in s})
@@ -49,8 +69,9 @@ def load_prices():
 
 
 class Data:
-    def __init__(self):
-        self.days, self.P = load_prices()
+    def __init__(self, kind="10y"):
+        self.kind = kind
+        self.days, self.P = load_prices(kind)
         self.n = len(self.days)
         self.tk = sorted(self.P)
 
@@ -106,7 +127,7 @@ def backtest(D, target_fn, every, start, end, band=0.02):
             E = cash + sum(hold.values())
         eq.append(E)
         if (j - start) % every == 0 and j < end:
-            pending = target_fn(j)
+            pending = target_fn(j)   # None = no trade
     years = (end - start) / 252
     return eq, {"turnover_per_year": round(turnover / years, 2), "trades": trades}
 
@@ -230,8 +251,8 @@ def single_stock(D, tk, start, end, stop=None, reentry=21):
 
 
 # ------------------------------------------------------------------------------------------------ run
-def run():
-    D = Data()
+def run(kind="10y", out="results.json"):
+    D = Data(kind)
     start = next(i for i in range(D.n) if len(D.avail(i)) >= 10)
     end = D.n - 1
     print(f"{D.days[start]} .. {D.days[end]}: {end - start} trading days, {len(D.avail(end))} stocks at the end")
@@ -302,5 +323,126 @@ def run():
     for k, x in res["verdicts"].items():
         print(k, "PASS" if x["pass"] else "FAIL", {a: b for a, b in x.items() if a != "pass"})
     OUT.mkdir(exist_ok=True)
-    (OUT / "results.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+    (OUT / out).write_text(json.dumps(res, indent=1), encoding="utf-8")
     return res
+
+
+# ------------------------------------------------------------------------------------------------ round 2
+def ew_index(D):
+    idx = [1.0]
+    for i in range(1, D.n):
+        a = [tk for tk in D.avail(i - 1) if D.px(tk, i) and D.px(tk, i - 1)]
+        idx.append(idx[-1] * (1 + (statistics.mean(D.px(tk, i) / D.px(tk, i - 1) - 1 for tk in a) if a else 0)))
+    return idx
+
+
+def buy_once(D):
+    done = {"x": False}
+
+    def f(i):
+        if done["x"]:
+            return None
+        done["x"] = True
+        return ew(D)(i)
+    return f
+
+
+def vol_target(D, target=0.12, n=60):
+    idx = ew_index(D)
+
+    def f(i):
+        r = [idx[k] / idx[k - 1] - 1 for k in range(i - n + 1, i + 1)]
+        v = statistics.pstdev(r) * math.sqrt(252)
+        x = min(1.0, target / v) if v else 1.0
+        a = D.avail(i)
+        return {tk: x / len(a) for tk in a}
+    return f
+
+
+def faber(D, n=210):
+    idx = ew_index(D)
+
+    def f(i):
+        a = D.avail(i)
+        return {tk: 1 / len(a) for tk in a} if idx[i] > sum(idx[i - n + 1:i + 1]) / n else {}
+    return f
+
+
+def high52(D, k=8):
+    def f(i):
+        r = {tk: D.px(tk, i) / max(D.P[tk]["px"][i - 251:i + 1]) for tk in D.avail(i)}
+        top = sorted(r, key=lambda t: -r[t])[:k]
+        return {tk: 1 / len(top) for tk in top}
+    return f
+
+
+def halloween(D):
+    def f(i):
+        m = int(D.days[i][5:7])
+        a = D.avail(i)
+        return {tk: 1 / len(a) for tk in a} if (m >= 11 or m <= 4) else {}
+    return f
+
+
+def run2():
+    out = {"datasets": {}, "verdicts": {}}
+    periods = []
+    for kind in ("10y_adj", "long_adj"):
+        D = Data(kind)
+        start = next(i for i in range(D.n) if len(D.avail(i)) >= 10)
+        end = D.n - 1
+        print(f"\n{kind}: {D.days[start]} .. {D.days[end]}, mid {D.days[start + (end - start) // 2]}")
+        T = {}
+
+        def go(name, fn, every):
+            eq, tr = backtest(D, fn, every, start, end)
+            T[name] = {**halves(eq), **tr}
+            h = T[name]
+            print(f"  {name:16s} CAGR {h['full']['cagr']:+.1%} Sharpe {h['full']['sharpe']} DD {h['full']['max_dd']:.1%} | "
+                  f"h1 S {h['half1']['sharpe']} DD {h['half1']['max_dd']:.1%} | h2 S {h['half2']['sharpe']} DD {h['half2']['max_dd']:.1%}"
+                  f" | to {tr['turnover_per_year']}")
+
+        go("ew_21", ew(D), 21)
+        go("ew_63", ew(D), 63)
+        go("buy_once", buy_once(D), 21)
+        for k in (5, 8, 12):
+            go(f"top{k}", team_score(D, k), 21)
+        go("vol_target", vol_target(D), 5)
+        go("faber", faber(D), 21)
+        go("high52", high52(D), 21)
+        go("halloween", halloween(D), 5)
+        out["datasets"][kind] = {"period": [D.days[start], D.days[end]], "mid": D.days[start + (end - start) // 2],
+                                 "tests": T}
+        for h in ("half1", "half2"):
+            periods.append((kind, h, T))
+
+    def rule(name, check):
+        per = {f"{k}/{h}": check(T, h) for k, h, T in periods}
+        return {"pass": all(ok for ok, _ in per.values()), "periods": {p: d for p, (_, d) in per.items()}}
+
+    S = lambda T, n, h: T[n][h]["sharpe"]
+    v = out["verdicts"]
+    v["H9"] = rule("H9", lambda T, h: (S(T, "ew_63", h) >= S(T, "ew_21", h) - 0.01, round(S(T, "ew_63", h) - S(T, "ew_21", h), 3)))
+    v["H10"] = rule("H10", lambda T, h: (S(T, "ew_21", h) > S(T, "buy_once", h), round(S(T, "ew_21", h) - S(T, "buy_once", h), 3)))
+    v["H11"] = rule("H11", lambda T, h: (all(S(T, "ew_21", h) > S(T, f"top{k}", h) for k in (5, 8, 12)),
+                                         {k: round(S(T, "ew_21", h) - S(T, f"top{k}", h), 3) for k in (5, 8, 12)}))
+    v["H12"] = rule("H12", lambda T, h: (S(T, "vol_target", h) > S(T, "ew_21", h) and
+                                         abs(T["vol_target"][h]["max_dd"]) < abs(T["ew_21"][h]["max_dd"]),
+                                         {"sharpe": round(S(T, "vol_target", h) - S(T, "ew_21", h), 3),
+                                          "dd": [T["vol_target"][h]["max_dd"], T["ew_21"][h]["max_dd"]]}))
+    v["H13"] = rule("H13", lambda T, h: (abs(T["faber"][h]["max_dd"]) <= 0.75 * abs(T["ew_21"][h]["max_dd"]) and
+                                         T["faber"][h]["cagr"] >= T["ew_21"][h]["cagr"] - 0.02,
+                                         {"dd_ratio": round(T["faber"][h]["max_dd"] / T["ew_21"][h]["max_dd"], 2),
+                                          "cagr_gap": round(T["faber"][h]["cagr"] - T["ew_21"][h]["cagr"], 4)}))
+    v["H14"] = rule("H14", lambda T, h: (S(T, "high52", h) > S(T, "ew_21", h), round(S(T, "high52", h) - S(T, "ew_21", h), 3)))
+    v["H15"] = rule("H15", lambda T, h: (S(T, "halloween", h) > S(T, "ew_21", h), round(S(T, "halloween", h) - S(T, "ew_21", h), 3)))
+    print()
+    for k, x in v.items():
+        print(k, "PASS" if x["pass"] else "FAIL", x["periods"])
+    print("\nRound 1 re-run on adjusted closes:")
+    r1 = run("10y_adj", "results_adj.json")
+    old = json.loads((OUT / "results.json").read_text(encoding="utf-8"))["verdicts"]
+    out["round1_adjusted"] = {k: {"before": old[k]["pass"], "after": r1["verdicts"][k]["pass"]} for k in old}
+    (OUT / "results-2.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    print({k: x for k, x in out["round1_adjusted"].items()})
+    return out

@@ -1,4 +1,4 @@
-# Playbook — version 1.3
+# Playbook — version 1.4
 
 The team's current method. The brain's signal weights retrain themselves (see `stockai/brain.py`); everything else
 in here changes only by the owner, ideally after the reviewer's proposal plus a simulation or paper result.
@@ -34,3 +34,7 @@ in here changes only by the owner, ideally after the reviewer's proposal plus a 
   overlapping predictions as separate evidence and lost money in the backtest (+7.7% vs +23.7%). See BACKTEST.md.
 - 1.3 (29 Nov 2026) — rebalance every 21 trading days instead of every cycle. Pre-registered hypothesis H7
   passed on 9 years of prices (Sharpe +0.045 / +0.033 in both halves, half the turnover). See research/RESULTS.md.
+- 1.4 (29 Nov 2026) — research round 2 with dividends: H7 did not hold (5 days scored slightly better than 21).
+  The 21-day rebalance stays to halve trading costs on the 100 euro test account, not for an edge. Paper account
+  100 euro, min order 2, fee_fixed per trade configurable. Only robust finding so far: equal weight + regular
+  rebalance (H10). See research/RESULTS-2.md.

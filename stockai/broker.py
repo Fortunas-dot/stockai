@@ -1,7 +1,7 @@
 """Trader's hands: where orders go.
 
-- PaperBroker (default): a local account in <data>/portfolio.json. Fills at the last close + 0.05% slippage + a
-  fixed fee. Fractional shares. No real money ever moves.
+- PaperBroker (default): a local account in <data>/portfolio.json. Fills at the last close + 0.05% slippage + the
+  fixed fee from config (fee_fixed). Fractional shares. No real money ever moves.
 - AlpacaBroker: Alpaca's trading API. Keys in <data>/keys.env: ALPACA_KEY_ID, ALPACA_SECRET_KEY and
   ALPACA_BASE_URL (default https://paper-api.alpaca.markets = Alpaca's own paper account). A live account URL
   (https://api.alpaca.markets) only works together with settings live_trading=True, and then every order waits
@@ -13,7 +13,6 @@ import urllib.request
 
 from . import ai, config, market, store
 
-FEE = 1.0
 SLIPPAGE = 0.0005
 
 
@@ -49,7 +48,7 @@ class PaperBroker:
             return {"ok": False, "error": "no price"}
         fill = price * (1 + SLIPPAGE if side == "buy" else 1 - SLIPPAGE)
         if side == "buy":
-            amount = min(order["amount"], acc["cash"] - FEE)
+            amount = min(order["amount"], acc["cash"] - config.settings()["fee_fixed"])
             if amount <= 0:
                 return {"ok": False, "error": "not enough cash"}
             qty = amount / fill
@@ -58,7 +57,7 @@ class PaperBroker:
             p["avg_cost"] = (p["qty"] * p["avg_cost"] + qty * fill) / (p["qty"] + qty)
             p["qty"] += qty
             acc["positions"][tk] = p
-            acc["cash"] -= amount + FEE
+            acc["cash"] -= amount + config.settings()["fee_fixed"]
         else:
             p = acc["positions"].get(tk)
             if not p:
@@ -66,7 +65,7 @@ class PaperBroker:
             qty = min(p["qty"], order["amount"] / fill) if order.get("amount") else p["qty"]
             if p["qty"] - qty < 1e-6 or (p["qty"] - qty) * fill < 1:
                 qty = p["qty"]
-            acc["cash"] += qty * fill - FEE
+            acc["cash"] += qty * fill - config.settings()["fee_fixed"]
             pnl = (fill - p["avg_cost"]) * qty
             p["qty"] -= qty
             closed = p["qty"] <= 1e-9
@@ -76,7 +75,7 @@ class PaperBroker:
             exit_info = {"avg_cost": p["avg_cost"], "opened": p.get("opened"), "thesis": p.get("thesis"),
                          "closed": closed}
         tr = {"t": store.now(), "day": store.day(), "ticker": tk, "side": side, "qty": round(qty, 6),
-              "price": round(fill, 4), "value": round(qty * fill, 2), "fee": FEE, "pnl": order.get("pnl"),
+              "price": round(fill, 4), "value": round(qty * fill, 2), "fee": config.settings()["fee_fixed"], "pnl": order.get("pnl"),
               "why": order.get("why", ""), "order_id": order.get("id")}
         acc["trades"].append(tr)
         store.save("portfolio.json", acc)

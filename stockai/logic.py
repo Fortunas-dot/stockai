@@ -34,7 +34,7 @@ STEPS = [
     {"agent": "trader", "name": "Execute",
      "what": "Paper account + autopilot: executes. Live money or autopilot off: waits for the owner's Approve. "
              "Live keys while live_trading is off: refuses everything.",
-     "formula": "market orders by amount; paper fills at last close ± 0.05% slippage + fee 1"},
+     "formula": "market orders by amount; paper fills at last close ± 0.05% slippage + fee_fixed per trade"},
     {"agent": "reviewer", "name": "Judge and learn",
      "what": "After horizon_days each prediction is judged against the universe. Per signal, sector and stock the "
              "skill is measured; beliefs are written from it.",
