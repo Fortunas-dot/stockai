@@ -20,7 +20,7 @@ from . import config, market, store
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="stockai")
-    ap.add_argument("cmd", choices=["serve", "cycle", "review", "simulate", "backtest", "focus", "status"])
+    ap.add_argument("cmd", choices=["serve", "cycle", "review", "simulate", "backtest", "focus", "research", "status"])
     ap.add_argument("--demo", action="store_true", help="synthetic prices and news, data in data-demo/")
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8790)))
     ap.add_argument("--host", default="0.0.0.0" if os.environ.get("RAILWAY_ENVIRONMENT") else "127.0.0.1")
@@ -29,6 +29,9 @@ def main(argv=None):
     ap.add_argument("--every", type=int, default=5, help="simulate: trading cycle every N days")
     a = ap.parse_args(argv)
 
+    if a.cmd == "research":
+        from . import research
+        return research.run()
     if a.cmd == "focus":
         from . import backtest
         return backtest.run_focus(a.years, a.every)

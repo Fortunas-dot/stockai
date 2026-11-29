@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 keys.env
 data-backtest/
+data-research/
