@@ -63,3 +63,16 @@ Team beat holding in 11 of 13 baskets, average edge +11.3% over 4 years, average
 **But:** baskets with Albemarle (lithium, fell ~70%) averaged +23.9% edge; the 7 baskets without it averaged
 **+0.4%**. The edge is almost all "got out of one collapsing stock". In the top-ESG basket the 15% stop loss sold
 dips and bought back higher again and again (10 stop losses): −46.9%. 240-300 trades for 5 stocks is churn.
+
+## Playbook 1.3: rebalance every 21 trading days (29 Nov 2026)
+
+Same command, run one day later, so the 4-year window starts a day later and the numbers above are not directly
+comparable (buy & hold is +29.1% in this window, +22.8% in the earlier one).
+
+| | Total | Per year | Max drawdown | Volatility | Sharpe | Trades |
+|---|---|---|---|---|---|---|
+| Team (learning = frozen: the brain changed nothing) | +26.2% | +6.0% | −17.5% | 14.3% | 0.48 | 300 |
+| Buy & hold, equal weight | +29.1% | +6.6% | −22.4% | 16.3% | 0.47 | – |
+
+Half the trades of before (300 vs ~600). Same risk-adjusted return as buy & hold, 2.9 points less in total, with
+a smaller drawdown. In line with H7: trading less does not hurt, but it does not create an edge either.

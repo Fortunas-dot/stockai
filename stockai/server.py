@@ -12,7 +12,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import brain, broker, config, improve, knowledge, logic, orchestrator, reflect, store
+from . import brain, broker, config, improve, knowledge, logic, orchestrator, portfolio, reflect, store
 
 STATIC = Path(__file__).resolve().parent / "static"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -138,6 +138,8 @@ def state():
         "ai": orchestrator.ai_ready(),
         "next_cycle": st.get("last_cycle", 0) + config.settings()["cycle_hours"] * 3600,
         "last_review": st.get("last_review"),
+        "rebalance_in": (max(0, config.settings()["rebalance_days"] - portfolio._weekdays(st["last_rebalance"], store.now()))
+                         if st.get("last_rebalance") else 0),
         "gate": gate,
         "backtest": json.loads(bt.read_text(encoding="utf-8")) if bt.exists() else None,
         "storage_warning": ("No Railway volume: every deploy starts with an empty portfolio. Add a volume at /data."

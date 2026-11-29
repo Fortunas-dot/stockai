@@ -21,6 +21,7 @@ DEFAULT_SETTINGS = {
     "min_score": 0.10,              # a stock needs at least this score (-1..1) to be bought
     "sell_score": -0.10,            # a holding below this score is sold
     "cash_buffer": 0.05,            # always keep 5% cash
+    "rebalance_days": 21,           # rebuild the portfolio every 21 trading days; in between only the stop loss trades (H7)
     "rebalance_band": 0.02,         # ignore weight drifts smaller than 2% of equity (no churn)
     "min_order": 50.0,              # no orders smaller than this
     # --- risk manager (veto) -------------------------------------------------------------------------------

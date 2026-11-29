@@ -5,6 +5,7 @@ You build the target portfolio: the best-scoring stocks (max 12), weights by sco
 Code: `stockai/portfolio.py (propose)`. Mandate and limits: `shared/MANDATE.md`. Method: `shared/learning/playbook.md`.
 
 ## Rules
+- Rebuild the portfolio only every 21 trading days (`rebalance_days`); in between only stop-loss sells. Research H7 showed trading less often works better.
 - Holdings stay until their score drops below the sell line (less churn).
 - Small drifts are ignored (rebalance band). Stop loss beats any score.
 

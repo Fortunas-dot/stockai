@@ -12,18 +12,39 @@ def _sector(scored, tk, account_meta=None):
     return s["meta"][1] if s else (account_meta or {}).get(tk, "Unknown")
 
 
-def propose(scored, account):
+def _weekdays(t0, t1):
+    """Trading days between two times, counted as weekdays (holidays ignored)."""
+    import time as _t
+    n, d = 0, int(t0 // 86400) + 1
+    while d <= int(t1 // 86400):
+        n += _t.gmtime(d * 86400).tm_wday < 5
+        d += 1
+    return n
+
+
+def rebalance_due():
+    """Hypothesis H7 (research/RESULTS.md): trading every 21 trading days beat every 5, in both halves of 9 years.
+    So the portfolio is only rebuilt every `rebalance_days` trading days; in between only the stop loss trades."""
+    last = (store.load("state.json", {}) or {}).get("last_rebalance")
+    return last is None or _weekdays(last, store.now()) >= config.settings()["rebalance_days"]
+
+
+def propose(scored, account, rebalance=True):
     s = config.settings()
     eq = account["equity"]
     pos = account["positions"]
     orders = []
-    # stop loss first: the rule beats any score
+    # stop loss first: the rule beats any score, and it may act on any day
     stopped = set()
     for tk, p in pos.items():
         if p["avg_cost"] and p["price"] / p["avg_cost"] - 1 <= s["stop_loss"]:
             stopped.add(tk)
             orders.append(_order(tk, "sell", p["value"], f"stop loss: {p['price'] / p['avg_cost'] - 1:+.1%} vs cost",
                                  scored.get(tk, {}).get("score"), close_all=True))
+    if not rebalance:
+        store.journal("hypothesis", "portfolio-manager",
+                      f"no rebalance today (every {s['rebalance_days']} trading days); {len(orders)} stop-loss orders")
+        return orders, {}
     # selection: holdings stay while score >= sell_score (less churn), new names need min_score
     keep = [tk for tk in pos if tk not in stopped and tk in scored and scored[tk]["score"] >= s["sell_score"]]
     ranked = sorted((tk for tk in scored if tk not in stopped), key=lambda t: -scored[t]["score"])

@@ -1,4 +1,4 @@
-# Playbook — version 1.2
+# Playbook — version 1.3
 
 The team's current method. The brain's signal weights retrain themselves (see `stockai/brain.py`); everything else
 in here changes only by the owner, ideally after the reviewer's proposal plus a simulation or paper result.
@@ -7,7 +7,7 @@ in here changes only by the owner, ideally after the reviewer's proposal plus a 
 1. News scout reads headlines (14-day memory), scores tone and ESG controversy.
 2. Quant + ESG analysts compute 7 signals per stock, scaled against the universe (-1..1).
 3. Score = brain-weighted sum. Every score goes to the prediction ledger.
-4. Portfolio manager: top 12 with score >= 0.10, holdings kept while >= -0.10, weights by score, caps applied.
+4. Portfolio manager, only every 21 trading days (stop loss any day): top 12 with score >= 0.10, holdings kept while >= -0.10, weights by score, caps applied.
 5. Risk manager checks and trims; trader executes (paper) or the owner approves (live).
 
 ## Learning (reviewer, daily)
@@ -32,3 +32,5 @@ in here changes only by the owner, ideally after the reviewer's proposal plus a 
   1.0 brain chased noise); reflections, improvement moments and the knowledge base added.
 - 1.2 (28 Nov 2026) — evidence counted per independent period and starting weights as prior: 1.1 counted
   overlapping predictions as separate evidence and lost money in the backtest (+7.7% vs +23.7%). See BACKTEST.md.
+- 1.3 (29 Nov 2026) — rebalance every 21 trading days instead of every cycle. Pre-registered hypothesis H7
+  passed on 9 years of prices (Sharpe +0.045 / +0.033 in both halves, half the turnover). See research/RESULTS.md.

@@ -64,8 +64,14 @@ def _cycle(reason):
     brk = broker.get()
     curve = brk.mark()
     account = brk.account()
-    orders, target = portfolio.propose(scored, account)
-    store.step("portfolio-manager", f"target: {len(target)} stocks, {len(orders)} orders proposed")
+    due = portfolio.rebalance_due()
+    orders, target = portfolio.propose(scored, account, rebalance=due)
+    if due:
+        store.step("portfolio-manager", f"rebalance day: target {len(target)} stocks, {len(orders)} orders proposed")
+    else:
+        target = (store.load("last_cycle.json", {}) or {}).get("target", {})
+        store.step("portfolio-manager", f"no rebalance (every {s['rebalance_days']} trading days): "
+                                        f"{len(orders)} stop-loss orders")
     orders = portfolio.check(orders, account, scored, curve)
     nb = sum(1 for o in orders if not o["risk"]["ok"])
     store.step("risk-manager", f"{len(orders) - nb} orders passed, {nb} blocked")
@@ -101,6 +107,10 @@ def _cycle(reason):
     store.save("last_cycle.json", snap)
     state = store.load("state.json", {}) or {}
     state["last_cycle"] = store.now()
+    # the rebalance counts as done unless orders were cut off by the per-cycle cap (then the rest follows next cycle)
+    capped = any("orders per cycle" in " ".join(o["risk"]["notes"]) for o in orders)
+    if due and not capped:
+        state["last_rebalance"] = store.now()
     store.save("state.json", state)
     msg = (f"cycle done in {time.time() - t0:.1f}s: {len(scored)} scored, {len(executed)} executed, "
            f"{len(waiting)} waiting for the owner, {sum(1 for o in orders if not o['risk']['ok'])} blocked")

@@ -144,7 +144,7 @@ overview() {
    </div><div class="side">
      <div class="box"><h4>Needs you</h4>${S.inbox.length || prop.length ? `${S.inbox.length ? `<a href="#inbox">${S.inbox.length} orders wait for your yes →</a><br>` : ""}${prop.length ? `<a href="#improvements/proposed">${prop.length} improvement proposals →</a>` : ""}` : `<span class="mini">All clear.</span>`}</div>
      <div class="box"><h4>Team now</h4>${S.agents.map(a => `<div class="ev"><span class="orb ${a.status}" style="width:14px;height:14px"></span><span><b>${esc(a.name)}</b> <span class="mini">${a.status === "running" ? "working" : a.status === "blocked" ? "waits for you" : "idle"}</span><br><span class="mini">${esc(a.title || "")}</span></span></div>`).join("")}</div>
-     <div class="box"><h4>Next</h4><span class="mini">Next cycle ${S.settings.autopilot ? ago(S.next_cycle).replace(" ago", "") + (S.next_cycle * 1000 < Date.now() ? " (due)" : "") : "manual"} · last review ${ago(S.last_review)}</span>
+     <div class="box"><h4>Next</h4><span class="mini">Next cycle ${S.settings.autopilot ? ago(S.next_cycle).replace(" ago", "") + (S.next_cycle * 1000 < Date.now() ? " (due)" : "") : "manual"} · last review ${ago(S.last_review)} · rebalance ${S.rebalance_in ? "in " + S.rebalance_in + " trading days" : "at the next cycle"} (every ${S.settings.rebalance_days}; stop loss any day)</span>
        <div style="display:flex;gap:8px;margin-top:10px"><button class="primary" onclick="act('/api/cycle','Cycle started')" ${S.busy ? "disabled" : ""}>Run cycle</button><button onclick="act('/api/review','Review started')" ${S.busy ? "disabled" : ""}>Review & learn</button></div></div>
    </div></div>`;
 },

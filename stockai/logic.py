@@ -23,7 +23,7 @@ STEPS = [
              "prediction ledger so it can be judged later.",
      "formula": "score = Σ weight × signal / Σ weights  (-1..1)"},
     {"agent": "portfolio-manager", "name": "Target portfolio",
-     "what": "Stop loss first. Holdings stay while score >= sell_score; new names need min_score. Best max_holdings "
+     "what": "Only every rebalance_days trading days (stop loss on any day). Stop loss first. Holdings stay while score >= sell_score; new names need min_score. Best max_holdings "
              "stocks, weights by score, capped per stock and sector, cash buffer kept.",
      "formula": "weight ∝ max(score, 0) + 0.05, × (1 - cash_buffer), capped at max_position and max_sector; "
                 "orders only when the gap > max(rebalance_band × equity, min_order)"},
